@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iostream>
 #include <string>
 #include "../src/runtime_helpers.h"
@@ -10,12 +11,13 @@
 // and controllable millis(), without connecting to a device.
 unsigned long testMillis = 0;
 unsigned long millis() { return testMillis; }
-constexpr int OS_STATE_SETTINGS = 0, OS_STATE_ANIM = 3;
+constexpr int OS_STATE_SETTINGS = 0, OS_STATE_ANIM = 3, OS_STATE_UPDATE = 7;
 constexpr int SCREEN_WIDTH = 128, SCREEN_HEIGHT = 64;
 int os_state = 0;
 struct FakeDisplay {
   int frames = 0;
   int textSize = 2;
+  int barWidth = 0;
   void clearDisplay() {}
   void drawBitmap(int, int, const uint8_t*, int, int, int) {}
   void display() { ++frames; }
@@ -24,10 +26,31 @@ struct FakeDisplay {
   void setTextColor(int) {}
   void setTextWrap(bool) {}
   void setCursor(int, int) {}
+  void drawRect(int, int, int, int, int) {}
+  void fillRect(int, int, int width, int, int) { barWidth = width; }
   template<typename T> void print(T) {}
 } display;
 struct FakeIP { const char* toString() { return "192.168.1.10"; } };
 struct FakeWiFi { FakeIP localIP() { return {}; } } WiFi;
+char setupPassword[9] = "abcd2345";
+enum ota_error_t { OTA_AUTH_ERROR, OTA_RECEIVE_ERROR };
+struct FakeOTA {
+  bool listening = false;
+  int configured = 0;
+  std::string password;
+  std::function<void()> start, end_;
+  std::function<void(unsigned int, unsigned int)> progress;
+  std::function<void(ota_error_t)> error;
+  void setHostname(const char*) { ++configured; }
+  void setPassword(const char* value) { password = value; }
+  void onStart(std::function<void()> f) { start = f; }
+  void onEnd(std::function<void()> f) { end_ = f; }
+  void onProgress(std::function<void(unsigned int, unsigned int)> f) { progress = f; }
+  void onError(std::function<void(ota_error_t)> f) { error = f; }
+  void begin() { listening = true; }
+  void end() { listening = false; }
+  void handle() { assert(listening); }
+} ArduinoOTA;
 uint8_t frameA[1024] = {}, frameB[1024] = {};
 const uint8_t* anim0[] = {frameA, frameB};
 const uint8_t* anim1[] = {frameA, frameB};
@@ -36,6 +59,7 @@ const uint8_t* anim2[] = {frameA, frameB};
 #include "../src/images.h"
 #include "../src/os_anim.h"
 #include "../src/os_settings.h"
+#include "../src/os_update.h"
 
 void testSetupBody() {
   const std::string json = R"({"ssid":"Desk WiFi","password":"password123","apiKey":"abc123"})";
@@ -177,6 +201,8 @@ void testScreens() {
   settings.selectNext();
   assert(settings.getSelectPosition() == SettingsScreen::SETUP);
   settings.selectNext();
+  assert(settings.getSelectPosition() == SettingsScreen::UPDATE);
+  settings.selectNext();
   assert(settings.getSelectPosition() == SettingsScreen::RESET_WIFI);
   testMillis += 29999;
   assert(!settings.timedOut());
@@ -187,6 +213,38 @@ void testScreens() {
   assert(settings.timedOut());
   os_state = OS_STATE_ANIM;
   assert(!settings.timedOut()); // Other screens are never interrupted.
+}
+
+void testUpdateScreen() {
+  UpdateScreen update;
+  os_state = OS_STATE_SETTINGS;
+  assert(!update.tick() && !ArduinoOTA.listening); // Closed until opened from the menu.
+  testMillis = 1000;
+  update.open();
+  assert(os_state == OS_STATE_UPDATE && ArduinoOTA.listening && ArduinoOTA.password == setupPassword);
+  testMillis += 200000;
+  ArduinoOTA.error(OTA_AUTH_ERROR); // Password guesses must not keep the window open.
+  testMillis += 99999;
+  assert(!update.tick());
+  testMillis += 1;
+  assert(update.tick());
+  update.close();
+  assert(!ArduinoOTA.listening);
+
+  update.open();
+  assert(ArduinoOTA.configured == 1);
+  ArduinoOTA.start();
+  display.frames = 0;
+  for (unsigned int done = 0; done <= 1400000; done += 1400) ArduinoOTA.progress(done, 1400000);
+  assert(display.frames == 21 && display.barWidth == 124); // One draw per 5 percent.
+  ArduinoOTA.start(); // A retry starts again from zero.
+  ArduinoOTA.progress(0, 1400000);
+  assert(display.barWidth == 0);
+  testMillis += 299999;
+  ArduinoOTA.error(OTA_RECEIVE_ERROR); // An interrupted transfer gets time to retry.
+  testMillis += 299999;
+  assert(!update.tick());
+  update.close();
 }
 
 void testDeviceConfig() {
@@ -272,5 +330,6 @@ int main() {
   testWeather();
   testScreens();
   testDeviceConfig();
-  std::cout << "PASS: setup fragmentation/bounds, weather validation/cache, clock, animation, settings, saved config\n";
+  testUpdateScreen();
+  std::cout << "PASS: setup fragmentation/bounds, weather validation/cache, clock, animation, settings, saved config, wireless update\n";
 }

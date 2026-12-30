@@ -13,6 +13,8 @@ bool restarting = false;
 // Setup opened by the user, or by a missing network, waits for the user.
 bool setupRequested = false;
 unsigned long lastResumeCheck = 0;
+unsigned long connectedSince = 0;
+bool firmwareConfirmed = false;
 
 void displaySetupScreen();
 void startSetup(bool requested);
@@ -30,7 +32,23 @@ void messageScreen(const char* first, const char* second) {
   display.display();
 }
 
+// Tell the Arduino core not to approve new firmware at boot. Until
+// confirmFirmware() runs, any restart returns to the previous version.
+extern "C" bool verifyRollbackLater() { return true; }
+
+void confirmFirmware() {
+  if (firmwareConfirmed) return;
+  firmwareConfirmed = true;
+  esp_ota_img_states_t state;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+      state == ESP_OTA_IMG_PENDING_VERIFY) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    Serial.println("New firmware confirmed");
+  }
+}
+
 void scheduleRestart(const char* reason) {
+  confirmFirmware(); // The user got this far, so do not roll back on this restart.
   os_state = OS_STATE_RESTARTING;
   messageScreen(reason, "Restarting...");
   restartStarted = millis();
@@ -72,6 +90,10 @@ void shortPress() {
   if (os_state == OS_STATE_SETUP && WiFi.status() == WL_CONNECTED && !setupPending.load()) {
     leaveSetup();
   }
+  if (os_state == OS_STATE_UPDATE) {
+    updateScreen.close();
+    showWeather();
+  }
 }
 
 void longPress() {
@@ -88,6 +110,14 @@ void longPress() {
       switch (settings.getSelectPosition()) {
         case SettingsScreen::SETUP:
           startSetup(true);
+          break;
+        case SettingsScreen::UPDATE:
+          if (WiFi.status() == WL_CONNECTED) {
+            confirmFirmware();
+            updateScreen.open();
+          } else {
+            messageScreen("WiFi offline.", "Cannot update now.");
+          }
           break;
         case SettingsScreen::RESTART:
           scheduleRestart("Restart requested.");
@@ -352,6 +382,7 @@ void loop() {
 
   const bool connected = WiFi.status() == WL_CONNECTED;
   if (connected && !hadConnection) {
+    connectedSince = millis();
     retryDelay = 30000;
     if (os_state == OS_STATE_CONNECTING) {
       weather.open();
@@ -377,6 +408,12 @@ void loop() {
     if (WiFi.softAPgetStationNum() == 0) leaveSetup();
   }
   if (settings.timedOut()) showWeather();
+  if (updateScreen.tick()) {
+    updateScreen.close();
+    showWeather();
+  }
+  // Staying online proves that a further wireless update is possible.
+  if (connected && millis() - connectedSince >= 10000) confirmFirmware();
 
   weather.tick();
   clockScreen.tick();

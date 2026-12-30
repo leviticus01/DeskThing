@@ -2,7 +2,7 @@
 
 class SettingsScreen {
 public:
-  enum Item { SETUP, RESET_WIFI, RESTART, EXIT, ITEM_COUNT };
+  enum Item { SETUP, UPDATE, RESET_WIFI, RESTART, EXIT, ITEM_COUNT };
 
   void open() {
     os_state = OS_STATE_SETTINGS;
@@ -28,7 +28,7 @@ private:
   static constexpr unsigned long IDLE_TIMEOUT = 30000;
 
   void draw() {
-    static const char* const labels[ITEM_COUNT] = {"Setup", "Reset WiFi", "Restart", "Exit"};
+    static const char* const labels[ITEM_COUNT] = {"Setup", "Update", "Reset WiFi", "Restart", "Exit"};
     display.clearDisplay();
     display.setFont();
     display.setTextSize(1);
@@ -40,7 +40,7 @@ private:
     display.print(WiFi.localIP().toString());
     for (int i = 0; i < ITEM_COUNT; ++i) {
       const int x = (SCREEN_WIDTH - static_cast<int>(strlen(labels[i])) * 6) / 2;
-      const int y = 22 + i * 11;
+      const int y = 20 + i * 9;
       display.setCursor(x, y);
       display.print(labels[i]);
       if (i == selectPosition) display.drawBitmap(x - 12, y + 1, image_arrow_right_bits, 7, 5, 1);

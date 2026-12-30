@@ -9,6 +9,8 @@ See README.md for user setup and the hardware test checklist.
 
 - Build: `pio run`. If `pio` is not on PATH: `%USERPROFILE%\.platformio\penv\Scripts\pio.exe run`
 - Flash and monitor: `pio run -t upload`, then `pio device monitor` (115200 baud)
+- Wireless upload: open Update in the device menu, set `DESKTHING_PASSWORD`, then
+  `pio run -e ota -t upload`. Plain `pio run` builds only the USB environment.
 - Native tests: `test\run_native.cmd` from an x64 VS Developer Command Prompt, or run
   `vcvars64.bat` first. Needs one earlier `pio run` to fetch Arduino_JSON.
   `pio test` is not used. Tests use a fake display, so check layout on hardware.
@@ -29,6 +31,7 @@ include `header.h` from a second .cpp file, because it defines non-inline global
 - `weather_data.h`: validates One Call 3.0 JSON (shared with native tests)
 - `runtime_helpers.h`: setup body assembler, password check, clock text (shared with tests)
 - `os_clock.h`, `os_anim.h`, `os_settings.h`: the other active screens
+- `os_update.h`: wireless update screen (ArduinoOTA)
 - `html_settings.h`: setup page served at `/`; posts JSON to `/upload`
 - `anims.h`: 1.6 MB of bitmap frames. Do not read it whole.
 - `src/OLD/`: retired code; gitignored, local only, not compiled
@@ -58,6 +61,9 @@ itself when WiFi returns and no client is joined; user-opened SETUP
 - HTTPS requests wait for SNTP time, because certificate dates need a valid clock.
 - `DeviceConfig` is stored as a raw struct in NVS (`credentials`/`config`). Changing its
   layout needs a new `version` and a migration in `decodeConfig()`, or settings are lost.
+- OTA listens only while the Update screen is open. Failed passwords must not extend it.
+- New OTA firmware is unconfirmed until `confirmFirmware()` runs; a restart before that
+  rolls back. Do not call it before the firmware has shown that it works.
 - Never log or commit API keys, WiFi credentials, or URLs containing them.
 - The repo is public. Keep locations, company branding and personal details out of it;
   anything specific to one device belongs in the setup page.
@@ -67,5 +73,5 @@ itself when WiFi returns and no client is joined; user-opened SETUP
 - Versions are pinned in `platformio.ini`: Arduino core 2.0.17 (ESP-IDF 4.4). Core 3.x examples may not compile.
 - `header.h` declares `esp_crt_bundle_attach` by hand to avoid an Arduino header with
   the same name. Recheck that if the platform version changes.
-- `huge_app.csv` has one 3 MB app slot, so OTA updates would need a new partition table.
-  The app is about 1.36 MB.
+- `ota_app.csv` has two 1.9 MB app slots. Partition changes only apply over USB, and
+  moving `nvs` would erase saved settings.

@@ -10,6 +10,8 @@
 #include <OneButton.h>
 #include <Arduino_JSON.h>
 #include <Preferences.h>
+#include <ArduinoOTA.h>
+#include <esp_ota_ops.h>
 #include <time.h>
 #include <atomic>
 #include <esp_http_client.h>
@@ -52,6 +54,7 @@ SemaphoreHandle_t jsonMutex = nullptr;
 #define OS_STATE_SETUP 4
 #define OS_STATE_CONNECTING 5
 #define OS_STATE_RESTARTING 6
+#define OS_STATE_UPDATE 7
 
 // Initialize OS state and selection
 int os_state = OS_STATE_CONNECTING;
@@ -85,6 +88,7 @@ OneButton button(BUTTON_PIN, false);  // Active-high; existing external resistor
 #include <os_weather.h>  // Weather class
 #include <os_clock.h> // Clock class
 #include <os_anim.h> // Animation class
+#include <os_update.h> // Wireless update class
 
 
 // Screen classes
@@ -92,3 +96,4 @@ WeatherScreen weather;
 SettingsScreen settings;
 ClockScreen clockScreen;
 AnimationScreen animScreen;
+UpdateScreen updateScreen;

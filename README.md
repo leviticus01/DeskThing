@@ -34,6 +34,10 @@ pio run -t upload
 
 Library and platform versions are pinned in `platformio.ini`.
 
+If `pio` is not recognized, use the PlatformIO terminal in VS Code (PlatformIO icon >
+Quick Access > Miscellaneous > New Terminal). On Windows you can also run it by its
+full path: `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"`.
+
 ## First-time setup
 
 You need an [OpenWeather](https://openweathermap.org/api) API key with access to
@@ -56,6 +60,7 @@ Temperatures are in Fahrenheit unless you choose Celsius.
   select. The menu closes after 30 seconds without a press.
   - **Setup** opens the setup network to change any setting. Blank fields keep
     their saved values.
+  - **Update** accepts new firmware over WiFi. See below.
   - **Reset WiFi** forgets the WiFi network only, then opens setup.
   - **Restart** and **Exit**.
 - **Hold** while the device is connecting to open setup.
@@ -66,6 +71,37 @@ the saved network, at intervals of up to five minutes. It returns to the normal
 screens by itself when WiFi comes back, unless someone is joined to the setup
 network. Setup that you opened yourself stays open until you leave it.
 
+## Wireless updates
+
+The first install must be over USB. So must the upgrade from any version without
+an **Update** menu item, because the flash layout changed. Saved settings are kept.
+
+After that:
+
+1. Choose **Update** in the menu. The OLED shows the device's IP address and
+   password. The screen stays open for five minutes; click to cancel.
+2. On a computer on the same network, run this from the project directory, with
+   your own password:
+
+   ```
+   # Windows PowerShell
+   $env:DESKTHING_PASSWORD = "abcd2345"
+   pio run -e ota -t upload
+
+   # Linux or macOS
+   DESKTHING_PASSWORD=abcd2345 pio run -e ota -t upload
+   ```
+
+If `deskthing.local` is not found, or you have several devices, add
+`--upload-port` and the IP address from the OLED. If the device accepts the
+password but then never connects, allow Python through your computer's firewall:
+the device connects back to the computer to fetch the firmware.
+
+An interrupted update leaves the current firmware untouched. New firmware is kept
+once it has stayed on WiFi for 10 seconds, or you use its menu to restart, save
+settings or open Update. If it restarts before that, the device goes back to the
+previous version.
+
 ## Security
 
 Settings, including the WiFi password and API key, are stored unencrypted in the
@@ -73,6 +109,11 @@ device's flash. Anyone with physical access can read them, so use Reset WiFi and
 erase the flash (`pio run -t erase`) before giving a device away. The setup page
 uses plain HTTP and is only served while the setup screen is showing. During that
 time, devices on your own network can also reach it if WiFi is connected.
+
+Firmware is only accepted while the Update screen is open, and needs the device
+password, which is the same one used for the setup network. Firmware is not signed
+or encrypted in transit, and the password check is an old MD5 scheme, so only
+update on a network you trust.
 
 ## Upgrading from an older version
 
@@ -94,6 +135,8 @@ and pull request. The tests use a fake display. Check these on a real device:
 - Open Setup from the menu while online. It stays open until clicked.
 - The menu closes after 30 seconds, and its text and arrow fit the screen.
 - Weather loads. With WiFi lost, the last forecast stays and is marked stale.
+- A wireless update shows progress and restarts into the new version. A wrong
+  password is refused, and an interrupted update leaves the old version working.
 - The clock and forecast day names are right for the chosen time zone.
 
 ## License
