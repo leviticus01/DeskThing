@@ -12,6 +12,8 @@ See README.md for user setup and the hardware test checklist.
 - Native tests: `test\run_native.cmd` from an x64 VS Developer Command Prompt, or run
   `vcvars64.bat` first. Needs one earlier `pio run` to fetch Arduino_JSON.
   `pio test` is not used. Tests use a fake display, so check layout on hardware.
+- CI: `.github/workflows/build.yml` builds and runs the native tests with g++ on Linux,
+  so tests must compile with both MSVC and g++.
 
 ## Architecture
 

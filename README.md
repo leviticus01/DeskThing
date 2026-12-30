@@ -1,5 +1,7 @@
 # DeskThing
 
+[![Build](https://github.com/leviticus01/DeskThing/actions/workflows/build.yml/badge.svg)](https://github.com/leviticus01/DeskThing/actions/workflows/build.yml)
+
 A small desk display that cycles through current weather, a two-day forecast,
 animations and a clock. It runs on a Seeed XIAO ESP32-C3 with a 128x64 OLED and
 one button.
@@ -40,13 +42,13 @@ One Call 3.0, and the latitude and longitude of your location.
 1. Join the WiFi network shown on the OLED, `DeskThing_Setup`. The password is
    on the OLED too. It is random and different for every device.
 2. Open the address shown on the OLED, normally `http://192.168.4.1`.
-3. Enter your WiFi details, API key, coordinates and time zone, then save. The
-   device restarts and connects.
+3. Enter your WiFi details, API key, coordinates, temperature units and time
+   zone, then save. The device restarts and connects.
 
 If your time zone is not listed, choose "Other" and enter a POSIX TZ string such
 as `PKT-5`. The sign is reversed from the usual UTC offset.
 
-Temperatures are shown in Fahrenheit.
+Temperatures are in Fahrenheit unless you choose Celsius.
 
 ## Using the button
 
@@ -82,7 +84,8 @@ setup" until you enter it from the menu's Setup item.
 
 On Windows with the Visual Studio C++ build tools, run `pio run` once to install
 the libraries, then run `test\run_native.cmd` from an x64 Developer Command
-Prompt. These tests use a fake display. Check these on a real device:
+Prompt. GitHub Actions builds the firmware and runs the same tests on every push
+and pull request. The tests use a fake display. Check these on a real device:
 
 - Setup saves, the browser shows the response, and the device restarts. Invalid
   input shows an error and changes nothing.

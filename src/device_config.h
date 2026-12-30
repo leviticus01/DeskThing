@@ -15,18 +15,29 @@ struct DeviceConfigV1 {
   char apiKey[129];
 };
 
+// Version 2 added location and time zone. Temperatures were always Fahrenheit.
+struct DeviceConfigV2 {
+  uint32_t version;
+  char ssid[33];
+  char password[65];
+  char apiKey[129];
+  char latitude[16];
+  char longitude[16];
+  char timezone[64];
+};
+
 // Stored in flash as raw bytes. Changing this layout requires a new version
 // number and a migration in decodeConfig().
 struct DeviceConfig {
-  uint32_t version = 2;
+  uint32_t version = 3;
   char ssid[33] = {};
   char password[65] = {};
   char apiKey[129] = {};
   char latitude[16] = {};
   char longitude[16] = {};
   char timezone[64] = "UTC0";
+  char units = 'F'; // 'F' or 'C'
 };
-static_assert(sizeof(DeviceConfigV1) != sizeof(DeviceConfig), "Stored versions are told apart by size");
 
 template <size_t N>
 void copyText(char (&destination)[N], const char* source) {
@@ -63,21 +74,42 @@ inline bool validTimezone(const char* value) {
   return true;
 }
 
-// Decode a stored blob of either version. Leaves result unchanged on failure.
+// Decode a stored blob of any version. Leaves result unchanged on failure.
+// Check the version as well as the size: versions 2 and 3 are the same size.
 inline bool decodeConfig(const void* data, size_t size, DeviceConfig& result) {
-  if (size == sizeof(DeviceConfig)) {
+  uint32_t version = 0;
+  if (size < sizeof(version)) return false;
+  std::memcpy(&version, data, sizeof(version));
+  if (version == 3 && size == sizeof(DeviceConfig)) {
     DeviceConfig stored;
     std::memcpy(&stored, data, size);
-    if (stored.version != 2 || !isTerminated(stored.ssid) || !isTerminated(stored.password) ||
+    if (!isTerminated(stored.ssid) || !isTerminated(stored.password) ||
         !isTerminated(stored.apiKey) || !isTerminated(stored.latitude) ||
-        !isTerminated(stored.longitude) || !isTerminated(stored.timezone)) return false;
+        !isTerminated(stored.longitude) || !isTerminated(stored.timezone) ||
+        (stored.units != 'F' && stored.units != 'C')) return false;
     result = stored;
     return true;
   }
-  if (size == sizeof(DeviceConfigV1)) {
+  if (version == 2 && size == sizeof(DeviceConfigV2)) {
+    DeviceConfigV2 stored;
+    std::memcpy(&stored, data, size);
+    if (!isTerminated(stored.ssid) || !isTerminated(stored.password) ||
+        !isTerminated(stored.apiKey) || !isTerminated(stored.latitude) ||
+        !isTerminated(stored.longitude) || !isTerminated(stored.timezone)) return false;
+    DeviceConfig migrated;
+    copyText(migrated.ssid, stored.ssid);
+    copyText(migrated.password, stored.password);
+    copyText(migrated.apiKey, stored.apiKey);
+    copyText(migrated.latitude, stored.latitude);
+    copyText(migrated.longitude, stored.longitude);
+    copyText(migrated.timezone, stored.timezone);
+    result = migrated;
+    return true;
+  }
+  if (version == 1 && size == sizeof(DeviceConfigV1)) {
     DeviceConfigV1 stored;
     std::memcpy(&stored, data, size);
-    if (stored.version != 1 || !isTerminated(stored.ssid) || !isTerminated(stored.password) ||
+    if (!isTerminated(stored.ssid) || !isTerminated(stored.password) ||
         !isTerminated(stored.apiKey)) return false;
     DeviceConfig migrated;
     copyText(migrated.ssid, stored.ssid);
@@ -103,4 +135,5 @@ inline void keepSavedValues(DeviceConfig& incoming, const DeviceConfig& saved) {
     copyText(incoming.longitude, saved.longitude);
   }
   if (!incoming.timezone[0]) copyText(incoming.timezone, saved.timezone);
+  if (!incoming.units) incoming.units = saved.units;
 }

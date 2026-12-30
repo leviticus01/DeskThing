@@ -90,16 +90,16 @@ void WeatherScreen::drawScreen() {
   display.setTextWrap(false);
 
   display.setCursor(0, 0);
-  display.print(String(weather_tempForecast[selectPosition]) + "F");
+  display.print(String(weather_tempForecast[selectPosition]) + deviceConfig.units);
 
   // High temperature
   display.setCursor(12, 30);
-  display.print(String(weather_highForecast[selectPosition]) + "F");
+  display.print(String(weather_highForecast[selectPosition]) + deviceConfig.units);
   display.drawBitmap(3, 35, image_weather_high, 7, 4, 1);
   
   // Low temperature
   display.setCursor(72,30);
-  display.print(String(weather_lowForecast[selectPosition]) + "F");
+  display.print(String(weather_lowForecast[selectPosition]) + deviceConfig.units);
   display.drawBitmap(63, 35, image_weather_low, 7, 4, 1);
 
   display.setTextColor(1);
@@ -107,7 +107,7 @@ void WeatherScreen::drawScreen() {
   display.setTextWrap(false);
   display.setCursor(0, 15);
   if (selectPosition == 0) {
-    display.print("Feels " + String(weather_feelCurrent) + "F");
+    display.print("Feels " + String(weather_feelCurrent) + deviceConfig.units);
   } else if (selectPosition == 1) {
     display.print("Tomorrow");
   } else {
@@ -228,7 +228,8 @@ WeatherScreen::Forecast WeatherScreen::fetch() {
   Forecast result;
   Response response;
   const String url = String("https://api.openweathermap.org/data/3.0/onecall?lat=") + deviceConfig.latitude +
-      "&lon=" + deviceConfig.longitude + "&exclude=hourly,minutely,alerts&units=imperial&appid=" + deviceConfig.apiKey;
+      "&lon=" + deviceConfig.longitude + "&exclude=hourly,minutely,alerts&units=" +
+      (deviceConfig.units == 'C' ? "metric" : "imperial") + "&appid=" + deviceConfig.apiKey;
   esp_http_client_config_t config = {};
   config.url = url.c_str();
   config.timeout_ms = 8000;

@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstddef>
 #include <iostream>
 #include <string>
 #include "../src/runtime_helpers.h"
@@ -205,7 +206,7 @@ void testDeviceConfig() {
   DeviceConfig config;
   assert(std::strcmp(config.timezone, "UTC0") == 0);
   assert(decodeConfig(&old, sizeof(old), config)); // Upgrades keep credentials and the old time zone.
-  assert(config.version == 2 && std::strcmp(config.ssid, "Desk WiFi") == 0 &&
+  assert(config.version == 3 && config.units == 'F' && std::strcmp(config.ssid, "Desk WiFi") == 0 &&
          std::strcmp(config.password, "password123") == 0 && std::strcmp(config.apiKey, "abc123") == 0 &&
          std::strcmp(config.timezone, LEGACY_TIMEZONE) == 0 && !config.latitude[0]);
   copyText(config.latitude, "40.7128");
@@ -213,8 +214,31 @@ void testDeviceConfig() {
   DeviceConfig loaded;
   assert(decodeConfig(&config, sizeof(config), loaded) && std::memcmp(&config, &loaded, sizeof(config)) == 0);
 
+  DeviceConfigV2 second = {};
+  second.version = 2;
+  copyText(second.ssid, "Desk WiFi");
+  copyText(second.password, "password123");
+  copyText(second.apiKey, "abc123");
+  copyText(second.latitude, "40.7128");
+  copyText(second.longitude, "-74.0060");
+  copyText(second.timezone, "PKT-5");
+  // Bytes after the last field can hold anything in flash; units must not use them.
+  unsigned char raw[sizeof(second)];
+  std::memcpy(raw, &second, sizeof(second));
+  std::memset(raw + offsetof(DeviceConfigV2, timezone) + sizeof(second.timezone), 'C',
+              sizeof(second) - offsetof(DeviceConfigV2, timezone) - sizeof(second.timezone));
+  DeviceConfig upgraded;
+  assert(decodeConfig(raw, sizeof(raw), upgraded));
+  assert(upgraded.version == 3 && upgraded.units == 'F' && std::strcmp(upgraded.ssid, "Desk WiFi") == 0 &&
+         std::strcmp(upgraded.password, "password123") == 0 && std::strcmp(upgraded.apiKey, "abc123") == 0 &&
+         std::strcmp(upgraded.latitude, "40.7128") == 0 && std::strcmp(upgraded.longitude, "-74.0060") == 0 &&
+         std::strcmp(upgraded.timezone, "PKT-5") == 0);
+
   DeviceConfig bad = config;
-  bad.version = 3;
+  bad.units = 'K';
+  assert(!decodeConfig(&bad, sizeof(bad), loaded));
+  bad = config;
+  bad.version = 4;
   assert(!decodeConfig(&bad, sizeof(bad), loaded));
   bad = config;
   std::memset(bad.timezone, 'x', sizeof(bad.timezone));
@@ -226,6 +250,8 @@ void testDeviceConfig() {
 
   DeviceConfig incoming;
   incoming.timezone[0] = '\0';
+  incoming.units = '\0';
+  config.units = 'C';
   keepSavedValues(incoming, config);
   assert(std::memcmp(&incoming, &config, sizeof(config)) == 0);
   DeviceConfig changed;
@@ -233,7 +259,9 @@ void testDeviceConfig() {
   copyText(changed.latitude, "51.5");
   copyText(changed.longitude, "-0.12");
   copyText(changed.timezone, "GMT0BST,M3.5.0/1,M10.5.0");
+  changed.units = 'F';
   keepSavedValues(changed, config);
+  assert(changed.units == 'F');
   assert(!changed.password[0]); // A new open network must not inherit the old password.
   assert(std::strcmp(changed.latitude, "51.5") == 0 && std::strcmp(changed.apiKey, "abc123") == 0 &&
          std::strcmp(changed.timezone, "GMT0BST,M3.5.0/1,M10.5.0") == 0);

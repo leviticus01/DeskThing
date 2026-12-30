@@ -175,6 +175,7 @@ void configureServer() {
     String newLatitude = field("latitude");
     String newLongitude = field("longitude");
     String newTimezone = field("timezone");
+    String newUnits = field("units");
     newKey.trim();
     newLatitude.trim();
     newLongitude.trim();
@@ -206,6 +207,10 @@ void configureServer() {
       request->send(400, "text/plain", "Time zone must be a POSIX TZ string such as UTC0 or PKT-5.");
       return;
     }
+    if (!newUnits.isEmpty() && newUnits != "F" && newUnits != "C") {
+      request->send(400, "text/plain", "Temperature units must be F or C.");
+      return;
+    }
     if (setupPending.exchange(true)) {
       request->send(409, "text/plain", "A setup request is already being processed.");
       return;
@@ -217,6 +222,7 @@ void configureServer() {
     copyText(config.latitude, newLatitude.c_str());
     copyText(config.longitude, newLongitude.c_str());
     copyText(config.timezone, newTimezone.c_str());
+    config.units = newUnits.isEmpty() ? '\0' : newUnits[0];
     if (!setupQueue || xQueueSend(setupQueue, &config, 0) != pdTRUE) {
       setupPending = false;
       request->send(503, "text/plain", "Setup is unavailable. Please retry.");

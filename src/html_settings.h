@@ -46,6 +46,12 @@ const char* html_settings = R"rawliteral(
   <input type="text" id="latitude" maxlength="15" autocomplete="off">
   <label for="longitude">Longitude (example: -74.0060)</label>
   <input type="text" id="longitude" maxlength="15" autocomplete="off">
+  <label for="units">Temperature units</label>
+  <select id="units">
+    <option value="">Keep saved units (Fahrenheit on a new device)</option>
+    <option value="F">Fahrenheit</option>
+    <option value="C">Celsius</option>
+  </select>
   <h2>Clock</h2>
   <label for="timezone">Time zone</label>
   <select id="timezone">
@@ -118,7 +124,8 @@ const char* html_settings = R"rawliteral(
             apiKey: field('apiKey').value.trim(),
             latitude: field('latitude').value.trim(),
             longitude: field('longitude').value.trim(),
-            timezone: zone.value === 'custom' ? custom : zone.value
+            timezone: zone.value === 'custom' ? custom : zone.value,
+            units: field('units').value
           })
         });
         status.textContent = await response.text();

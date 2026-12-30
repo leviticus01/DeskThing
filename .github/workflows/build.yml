@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+
+      - name: Build firmware
+        run: pio run
+
+      - name: Run native tests
+        run: |
+          json=.pio/libdeps/seeed_xiao_esp32c3/Arduino_JSON/src
+          mkdir -p .pio/native-tests
+          gcc -c "$json/cjson/cJSON.c" -o .pio/native-tests/cJSON.o
+          g++ -std=c++17 -Wall -Wextra -I"$json" test/native_regressions.cpp \
+            .pio/native-tests/cJSON.o -lm -o .pio/native-tests/regressions
+          .pio/native-tests/regressions
